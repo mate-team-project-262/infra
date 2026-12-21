@@ -97,6 +97,22 @@ resource "aws_security_group" "web_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description     = "Allow Prometheus to scrape Node Exporter from Monitoring VM"
+    from_port       = 9100
+    to_port         = 9100
+    protocol        = "tcp"
+    security_groups = [aws_security_group.monitoring_sg.id]
+  }
+
+  ingress {
+    description     = "Allow Prometheus to scrape Spring Boot Actuator from Monitoring VM"
+    from_port       = 8080
+    to_port         = 8080
+    protocol        = "tcp"
+    security_groups = [aws_security_group.monitoring_sg.id]
+  }
+
   egress {
     description = "Allow all outbound traffic (for OS updates and pulling Docker images)"
     from_port   = 0
@@ -123,6 +139,9 @@ resource "aws_instance" "app_server" {
   vpc_security_group_ids = [aws_security_group.web_sg.id]
   key_name               = aws_key_pair.deployer.key_name
 
+  # Attach IAM instance profile for private S3 avatar access (no static AWS keys)
+  iam_instance_profile = aws_iam_instance_profile.app_ec2.name
+
   # Pass bootstrap script and trigger replacement if script changes
   user_data                   = file("${path.module}/../scripts/bootstrap.sh")
   user_data_replace_on_change = true
@@ -144,6 +163,10 @@ resource "aws_instance" "app_server" {
 
   tags = {
     Name = "${var.project_name}-ec2"
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 }
 
@@ -263,6 +286,10 @@ resource "aws_db_instance" "mysql" {
   tags = {
     Name = "${var.project_name}-rds"
   }
+
+  lifecycle {
+    ignore_changes = [password]
+  }
 }
 
 # 6. Monitoring Layer (Dedicated Observability VM & Internal VPC Scraping Rules)
@@ -309,27 +336,6 @@ resource "aws_security_group" "monitoring_sg" {
   }
 }
 
-# Allow Monitoring VM to scrape Node Exporter (9100) and Spring Actuator (8080) over Private VPC IP
-resource "aws_security_group_rule" "allow_node_exporter_from_monitoring" {
-  type                     = "ingress"
-  description              = "Allow Prometheus to scrape Node Exporter from Monitoring VM"
-  from_port                = 9100
-  to_port                  = 9100
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.web_sg.id
-  source_security_group_id = aws_security_group.monitoring_sg.id
-}
-
-resource "aws_security_group_rule" "allow_actuator_from_monitoring" {
-  type                     = "ingress"
-  description              = "Allow Prometheus to scrape Spring Boot Actuator from Monitoring VM"
-  from_port                = 8080
-  to_port                  = 8080
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.web_sg.id
-  source_security_group_id = aws_security_group.monitoring_sg.id
-}
-
 resource "aws_instance" "monitoring_server" {
   ami                    = data.aws_ami.ubuntu_22_04.id
   instance_type          = var.instance_type
@@ -356,5 +362,9 @@ resource "aws_instance" "monitoring_server" {
 
   tags = {
     Name = "${var.project_name}-monitoring-ec2"
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 }
