@@ -52,3 +52,18 @@ output "uptime_kuma_url" {
   description = "URL to access Uptime Kuma Status & Alerting UI"
   value       = "http://${aws_instance.monitoring_server.public_ip}:3001/"
 }
+
+output "s3_avatars_bucket_name" {
+  description = "Private S3 bucket name for user avatars (use in backend .env)"
+  value       = aws_s3_bucket.avatars.bucket
+}
+
+output "s3_avatars_bucket_regional_domain" {
+  description = "Regional S3 domain name (add to Nginx CSP img-src)"
+  value       = aws_s3_bucket.avatars.bucket_regional_domain_name
+}
+
+output "app_ec2_iam_role_arn" {
+  description = "IAM Role ARN attached to the App EC2 instance"
+  value       = aws_iam_role.app_ec2.arn
+}
